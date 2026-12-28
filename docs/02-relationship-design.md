@@ -44,6 +44,9 @@ The tagged first edition remains available with its original wording.
 Use this one-line-per-field format in a PR or ADR. These keys map directly to
 the table above; they are review text, not executable syntax.
 
+**Local example.** The first contract is deliberately local: no principal,
+process, or external effect crosses its boundary.
+
 ```text
 Relationship: Order -> LineItem [0..n]
 Invariant: positive quantity; one currency; checked total
@@ -59,7 +62,77 @@ Evidence: private representation, runtime validation, and invariant tests
 Open: revisit identity if returns or fulfillment require independent line tracking
 ```
 
-The [worksheet](../templates/relationship-contract.md) provides a blank form.
+**Why the notation is review text.** Compact notation is intentionally a
+lightweight artifact that an engineer or a CI job can read in a PR or ADR, in
+any language, without tooling. ROO does not define an executable grammar or
+schema (for example EBNF or JSON Schema) for it. A parsed record would invite
+checking the shape of an answer instead of its truth, would tie the method to
+one toolchain, and could be mistaken for evidence that the code agrees with the
+contract. The structural checks that exist are small:
+[`scripts/check_vocabulary.py`](../scripts/check_vocabulary.py) rejects retired
+contract labels, and the [worksheet](../templates/relationship-contract.md)
+provides a blank form with the eight fields in order. Neither establishes that a
+decision is correct for the implementation.
+
+**Worked contract with caller authorization, suspension, and partial failure.**
+The local example leaves Authorization to its caller. The next contract crosses
+a process and trust boundary: an `Order` asks a payment component to place a
+hold and capture funds under a caller's revocable permission, the caller's task
+suspends while an external provider responds, and the provider's outcome can be
+unknown. All eight decisions are filled; Invariant, Evidence, and Open
+accompany them. The limits and values are teaching assumptions, not a
+production payment design.
+
+```text
+Relationship: Order -> Payment [1..n]
+Invariant: at most one captured charge per approved attempt; Order never shows
+  "captured" without a recorded provider confirmation; an unknown outcome is
+  never presented as success or as failure
+Custodian: the payment component retains attempt state and provider
+  correlation until the reconciliation window closes; Order retains only
+  PaymentAttemptId and a status observation
+Identity: PaymentAttemptId, scoped to one OrderId and stable across retry and
+  restart; never reused after deletion; provider reference recorded once known;
+  the amount snapshot names the Order version it was taken from
+Coordinator: only the payment component's submit/capture/cancel/reconcile
+  operations write attempt state; Order status changes by conditional update on
+  Order version
+Authorization: principal role "order approver" (refund: "payment operator")
+  under the policy owned by the deploying service's identity provider; checked
+  when the command is created and checked again on resume, after any suspension
+  and before the attempt is persisted or the provider request is sent;
+  revocation observed before dispatch rejects the command and installs
+  nothing; revocation observed after dispatch does not undo the provider
+  request and is handled under Failure; the staleness bound of the policy
+  source is stated, because a revocation not yet visible cannot be enforced
+Access: Order sends an owned command (OrderId, Order version, amount, currency,
+  attempt id); the payment component returns a status view; no guard or
+  mutable Order reference is held across the provider call
+Horizon: the command is valid for its Order version and until the post-resume
+  permission recheck; a status view is stale once the attempt version changes
+  or the reconciliation window ends; attempt records outlive that window
+Execution: the caller task suspends at the provider call (an async await or a
+  process hop); local guards are released first; on resume, Horizon is
+  revalidated (Order version, permission, attempt state) before any local
+  transition; the attempt row is coordinated by the payment store, not by a
+  loaded Order
+Failure: validation or revoked-before-dispatch rejects without effects;
+  timeout or lost response records the attempt as "unknown/pending" under its
+  durable reconciliation key (attempt id plus provider reference, if any), and
+  a reconciler queries the provider until a terminal state; revoked-after-
+  dispatch records "revoked-after-dispatch", requests cancellation or void if
+  the provider supports it, otherwise schedules a compensating refund, and
+  appends an audit entry (principal, revocation time, dispatch time, attempt
+  id); dropping the local task or lock rolls back nothing remote
+Evidence: executable revocation traces for the order-approval case live in the
+  authorization case study; provider deduplication, store atomicity, and
+  policy-source latency are unverified assumptions here
+Open: provider cancellation semantics after capture; who may override a
+  revoked-after-dispatch hold; retention length versus reconciliation window
+```
+
+This worked contract is review text, not a proof. The
+[worksheet](../templates/relationship-contract.md) provides a blank form.
 A complete [payment-recovery example](../case-studies/orders-payments/adoption/relationship-contract.md)
 records the decision before its implementation mappings. The [design case](../case-studies/orders-payments/DESIGN.md) introduces the states and failure outcomes without a toolchain.
 Add longer explanations only where a consequential tradeoff needs them.
@@ -68,7 +141,38 @@ The [authorization design case](../case-studies/orders-payments/authorization/DE
 defines a caller-permission policy with revocation after observation but before
 execution. Under that policy, an earlier observation cannot authorize a later
 order approval. The [laboratory](../case-studies/orders-payments/authorization/README.md)
-provides implementation and test evidence for that selected policy.
+provides implementation and test evidence for that narrower scenario; this
+chapter does not claim that those traces exercise the post-dispatch revocation
+or reconciliation branches above, which remain unverified design text until a
+check is linked.
+
+**Operational addendum.** For operationally significant relationships, record
+scenario-specific requirements for diagnostic correlation, queue/resource
+bounds, and degraded service behavior. Link a relevant protocol, limit, owner,
+and observed check through the contract's decisions and Evidence; record a gap
+explicitly if the current vocabulary cannot express it. These are additional
+requirements to assess, not three new canonical fields: the eight canonical
+fields run from `Custodian` to `Failure`, and an optional `Operational addendum:`
+block sits beside `Evidence:` and `Open:` without becoming a ninth, tenth, or
+eleventh field.
+
+```text
+Relationship: Order -> Payment [1..n]
+Custodian .. Failure: the eight decisions, as in the worked contract above
+Evidence: ...
+Open: ...
+Operational addendum (optional; assessed, not a field; values illustrative):
+  Correlation: attempt id and request id appear in logs and provider calls;
+    they carry no permission
+  Bounds: at most 32 queued payment commands per Order shard; a full queue
+    rejects new commands with an explicit "busy" result
+  Degraded: provider unavailable -> keep attempts "unknown/pending", accept no
+    new capture, show "payment pending"
+```
+
+[Tracing and backpressure precedents](../research/literature.md#s67--tracing-and-stream-backpressure)
+provide mechanisms, not universal coverage. A trace identifier does not confer
+permission, and backpressure alone is not a complete resource or cost policy.
 
 ## 2.3 The six-step decision procedure
 
@@ -113,14 +217,18 @@ A submitted order retains commercial snapshots needed to explain its historical 
 Events are immutable descriptions of committed transitions, copied or transferred to consumers.
 These are teaching assumptions, not universal commerce rules or a production payment design.
 
-| Relationship | Custodian / identity | Coordination, authorization, and access | Horizon and execution | Failure / consistency |
-|---|---|---|---|---|
-| Order → LineItem | Order owns item values; line ID local to Order if needed | Order coordinates mutation; callers get shared views | Until removal or release; commercial data frozen at submission; local operation | Reject invalid quantity/currency/overflow before installing change; persist aggregate consistently |
-| Order → Customer | Order owns CustomerId and checkout snapshot; customer store owns customer state | Customer service mutates Customer; Order resolves authorized read view | ID may outlive any loaded Customer; snapshot is intentionally historical | Missing/deleted customer has explicit policy; no automatic cascade from Order deletion |
-| Order → Payment | Order retains PaymentId/status observation; payment component owns attempt state | Payment component controls charge/capture/refund; Order requests commands | Separate lifecycles; calls can cross tasks/processes | Timeout may mean unknown provider outcome; reconcile using stable attempt identity |
-| Payment → Order | Payment stores OrderId and agreed amount snapshot | Lookup or message; no unrestricted mutable back-reference | Durable correlation; caller-policy decision boundary must be stated | Reject amount/version mismatch; handle missing Order according to retention policy |
-| Order → Event | Order operation produces event value; outbox/log takes custody if persisted | Event payload fixed after construction; publisher has delivery capability | Event retention independent of loaded Order | State and outbox require a real transaction if atomicity is claimed; duplicate delivery needs consumer policy |
-| Event → Customer/Order/Payment | Event owns copied IDs and minimal necessary facts | Consumer resolves through its authorized API or uses historical facts | Durable fact, potentially stale relative to current state | Missing entity is representable; replay does not imply permission to repeat the original effect |
+| Relationship | Custodian / Identity | Coordinator / Access | Authorization | Horizon / Execution | Failure / Consistency |
+|---|---|---|---|---|---|
+| Order → LineItem | Order owns item values; line ID local to Order if needed | Order coordinates mutation; callers get shared views | Caller policy supplied outside this local example | Until removal or release; commercial data frozen at submission; local operation | Reject invalid quantity/currency/overflow before installing change; persist aggregate consistently |
+| Order → Customer | Order owns CustomerId and checkout snapshot; customer store owns customer state | Customer service mutates Customer; Order resolves a read view | Principal must be permitted to read customer data; checked at resolution | ID may outlive any loaded Customer; snapshot is intentionally historical | Missing/deleted customer has explicit policy; no automatic cascade from Order deletion |
+| Order → Payment | Order retains PaymentId/status observation; payment component owns attempt state | Payment component controls payment hold (pre-auth)/capture/refund; Order requests commands | Principal role permitted per operation; rechecked after suspension and before dispatch; late revocation handled under Failure | Separate lifecycles; calls can cross tasks/processes | Timeout may mean unknown provider outcome; reconcile using stable attempt identity; revocation after dispatch needs cancellation, compensation, or `unknown` plus audit trail |
+| Payment → Order | Payment stores OrderId and agreed amount snapshot | Lookup or message; no unrestricted mutable back-reference | Checked on every command; a stored OrderId confers no permission | Durable correlation | Reject amount/version mismatch; handle missing Order according to retention policy |
+| Order → Event | Order operation produces event value; outbox/log takes custody if persisted | Event payload fixed after construction; publisher has delivery capability | Publishing is the service's own permission; event content grants readers nothing | Event retention independent of loaded Order | State and outbox require a real transaction if atomicity is claimed; duplicate delivery needs consumer policy |
+| Event → Customer/Order/Payment | Event owns copied IDs and minimal necessary facts | Consumer resolves through its own API or uses historical facts | Consumer's own principal and policy apply on resolution | Durable fact, potentially stale relative to current state | Missing entity is representable; replay does not imply permission to repeat the original effect |
+
+In this chapter `Authorization` means caller or principal permission only. The
+payment gateway's own operations are called payment hold (pre-auth), capture,
+and refund so that the two meanings do not collide.
 
 The matrix shows why Customer navigation needs an access contract and why Payment need not be an Order-controlled mutable child.
 Independent retention and failure semantics often make IDs and messages more accurate than long-lived pointers.
@@ -195,10 +303,76 @@ reentrancy. A sequential coordinator still needs policies for queued work,
 retries, shutdown, and partial external success. Platform threading and async
 rules belong in the [implementation guides](implementations.md).
 
+**Worked reentrancy scenario.** An `Order` notifies a status listener (a
+webhook or callback) when it is approved. The listener reacts by calling back
+into the same `Order`, for example to cancel it. The unsafe design invokes the
+listener while the coordinator's guard or exclusive mutable access is held.
+With a non-reentrant lock the callback deadlocks. With a reentrant lock or
+checked-borrow mechanism it observes a half-installed transition. In either
+case it may act with a permission that was revoked after the original request.
+The safe pattern extracts an owned event, releases the guard, and delivers the
+callback only after the state commit; a re-entering call is a new operation
+that revalidates version and permission.
+
+```text
+unsafe: lock Order -> install transition -> call listener(order) while locked
+        -> listener calls Order.cancel -> deadlock, or sees partial state
+safe:   lock Order -> validate + install transition -> build owned event ->
+        unlock -> deliver event (or queue it) -> listener calls Order.cancel
+        as a new operation -> lock -> revalidate version + permission
+
+Relationship: Order -> StatusListener [0..n]
+Invariant: a listener sees only committed order transitions; a re-entering
+  call revalidates the current version and caller policy
+Custodian: Order retains mutable domain state; the outbox/dispatcher retains
+  the owned event snapshot until delivery
+Identity: OrderId plus a monotonically ordered transition sequence
+  (transition_seq) identify each published event
+Coordinator: the Order coordinator commits the transition first and increments
+  the version; a re-entering operation re-enters from the top under the
+  coordinator lock
+Authorization: the dispatcher holds the publish capability; any re-entering
+  command (for example Order.cancel) checks current caller policy before
+  acting
+Access: the listener receives an owned event snapshot; no Order alias and no
+  guard crosses the callback boundary
+Horizon: the snapshot reflects the committed transition only and is stale
+  against any subsequent transition; it ends at delivery or outbox retirement
+Execution: the transition commits under the Order coordinator; the guard is
+  released before any callback; a re-entering request is queued or run as a
+  new coordinator operation
+Failure: listener failure or panic never rolls back a committed transition;
+  undelivered events stay with the outbox or are recorded as unknown; a
+  re-entering call with a stale version or revoked principal is rejected
+Evidence: reentrancy test (listener calls Order.cancel after approval) with no
+  deadlock; stale-version and revoked-principal rejection tests; review of
+  the guard-release point
+```
+
+Reentrancy is acceptable under a guard only when the protocol says so. In that
+case the contract names which operations may re-enter and which state they may
+observe.
+
 For authorization, name the principal, operation, policy, decision point, and
-ordering with revocation. State what an earlier observation permits, what an
-accepted operation may finish after revocation, and how recovery is authorized.
-Rechecking every local transaction is one [reference policy](../case-studies/orders-payments/authorization/DESIGN.md),
+ordering with revocation. Revocation follows one of two regimes, depending on
+when it is observed:
+
+1. **Before the external call or state commit.** Abort or reject the operation
+   without applying the transition. Nothing remote has happened, so no
+   compensation is owed.
+2. **After an external side effect was initiated or committed remotely.**
+   Dropping a local lock, cancelling the local task, or rolling back local
+   state does not undo the remote effect. The relationship's Failure boundary
+   must define the handling: a cancellation request, a compensating action, or
+   an explicit `unknown`/reconciliation state, together with an audit trail of
+   the principal, the revocation time, and the dispatch time.
+
+Which regime applies depends on when the checker could observe the revocation.
+A revocation that has not yet reached the policy source cannot be enforced, so
+state its staleness bound under Authorization. State what an earlier
+observation permits, what an accepted operation may finish after revocation,
+and how recovery is authorized. Rechecking every local transaction is one
+[reference policy](../case-studies/orders-payments/authorization/DESIGN.md),
 not a universal requirement imposed by the method.
 
 ## 2.8 The evidence ledger for invariants
@@ -224,9 +398,82 @@ stated limits. It cannot certify unrelated storage, policy, or remote behavior.
 
 ## 2.9 Review exit criteria and open questions
 
+### Check the decisions together
+
+A persisted custodian and a short-lived read view are compatible: retention
+and access freshness describe different things. Look for a conflicting
+promise, not merely different intervals or different named participants.
+For example:
+
+- If Failure promises reconciliation for 30 days but Custodian deletes the
+  only attempt record after one day, recovery lacks the information it needs.
+- If Identity permits key reuse after deletion but Access accepts an old
+  handle without a version/generation check, it can resolve a replacement as
+  the original entity.
+- If Authorization promises revocation before a transition takes effect but
+  Execution checks permission only on an earlier snapshot, identify the
+  coordination or revalidation that makes the promise true.
+- If Authorization promises revocation but the operation has already started an
+  external effect, apply the two regimes from section 2.7: reject before the
+  effect; after it, require Failure to name cancellation, compensation, or an
+  `unknown` state with an audit trail. A promise to "roll back" a remote effect
+  by dropping local state contradicts both.
+
+For each important invariant, trace the decision to its realization, an
+observed check, and any remaining assumption. Check related contracts together:
+several locally plausible records can still permit a global invariant to fail
+or a workflow to stop making progress. Manual review can expose such conflicts;
+ROO supplies no automatic composition or conflict detector.
+
+#### Multi-contract composition and workflow progress checklist
+
+Apply this to chained relationships such as `Order -> Customer`,
+`Order -> Payment`, and `Order -> Event`. It is a review aid, not a validated
+procedure.
+
+- **Cross-contract invariants.** Name each invariant that spans contracts (for
+  example, a submitted order has one live payment attempt and one committed
+  submission event). Identify which Coordinator enforces each part; no part
+  may lack a coordinator or have two that do not agree.
+- **Handoffs.** For each edge, state what passes to the next contract:
+  - Custodian: who retains the data or command after handoff;
+  - Identity: how OrderId, PaymentAttemptId, and any provider reference map
+    to one another across retry and restart;
+  - Authorization: which principal's permission is carried or re-established,
+    and that the downstream contract does not widen it;
+  - Horizon: that the age or version bound of a handed-off observation fits
+    the downstream retention and expiry;
+  - Failure: which side retries, reconciles, or compensates.
+- **Revocation chain.** Trace a revocation from the caller through
+  `Order -> Payment` to `Order -> Event`. Before dispatch, nothing downstream
+  changes. After dispatch, the payment contract holds the cancellation or
+  compensation, Order status reflects it, and emitted events describe it
+  without granting consumers permission to repeat the effect.
+- **Compensation chain.** Each compensating action names its principal (a
+  system role is not the revoked caller), is safe to repeat, has its own
+  Failure rule, and does not trigger a further compensation cycle.
+- **Unknown outcomes.** Every `unknown/pending` state has an owner, a durable
+  reconciliation key, a deadline, and terminal states. Neighboring contracts
+  say how they treat it (for example, no "paid" event while pending).
+- **Workflow progress.** For every non-terminal state, name the operation or
+  event that moves it forward and who invokes it. Check that no two contracts
+  wait on each other, and that the reconciliation window fits within the
+  retention the Custodian promises.
+
+### Exit criteria
+
 A relationship is ready for implementation when all eight fields have concrete answers and important invariants have named enforcement mechanisms.
 A relationship is ready for production only after its real persistence, authorization, execution, and failure assumptions have been verified in that environment.
 This edition's local lab cannot establish those production properties.
+
+Distinguish two levels of readiness. **Per-relationship readiness** is the
+test above applied to one contract. **Workflow-level readiness** additionally
+requires the composition checklist: cross-contract invariants have coordinators,
+handoffs preserve Custodian, Identity, Authorization, Horizon, and Failure,
+revocation and compensation chains terminate, and no `unknown` outcome is
+stranded. Per-relationship readiness does not imply workflow-level readiness.
+Manual or peer-model review exposes cross-contract conflicts; it does not prove
+composition or liveness, and ROO provides no automatic composition checker.
 
 Open evaluation questions include how much notation teams will maintain, how contracts should evolve with schema versions, and which review metrics predict reduced defects.
 The initial convention is to document significant relationships rather than every scalar field, and to update their contracts when custody, coordination, authorization, or failure behavior changes.

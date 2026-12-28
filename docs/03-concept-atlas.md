@@ -4,13 +4,30 @@
 
 ROO means **Relationship & Ownership Oriented design**: a language-independent method for making domain responsibilities, relationships, identity, authority, and lifecycle decisions explicit. Useful object-oriented concepts are inputs to that method. Rust is the executable laboratory used here to explore one implementation; Java and other languages can realize the same domain decisions through their own mechanisms.
 
-Use the [canonical contract and six-step procedure](02-relationship-design.md)
+Use the [canonical eight-field Relationship Contract and six-step procedure](02-relationship-design.md#21-the-eight-field-relationship-contract)
 to frame each concept below. The [foundations commitments](01-foundations.md#15-core-commitments)
 explain the method's intent.
 
 **Portable reading.** In Java, C#, C++, and other languages, keep the same questions about identity, invariant coordination, caller authorization, collaborator lifetime, and who closes a resource. Map the answers to each language's own mechanisms, such as `AutoCloseable`, RAII, or managed references. Rust makes more aliasing and lifetime constraints visible in types; it does not make the underlying responsibility irrelevant elsewhere.
 
 For every stored relation, distinguish **domain identity** (which entity this is) from **memory ownership** (which value controls its lifetime). A database key does not own an object in memory; an `Arc` does not by itself establish domain identity. Rust's ownership checks constrain aliasing and lifetimes, while domain invariants and behavioral promises remain design responsibilities. The [Rust Book](https://doc.rust-lang.org/stable/book/ch04-01-what-is-ownership.html) and [Rust Reference](https://doc.rust-lang.org/reference/) describe language rules; this atlas adds a design reading of those rules.
+
+### Contract field map
+
+The atlas does not define a second contract. Its entries ask the questions of the eight canonical fields in [Chapter 1 §1.2](01-foundations.md#12-precise-working-vocabulary) and [Chapter 2 §2.1](02-relationship-design.md#21-the-eight-field-relationship-contract). Custody retains a resource, coordination protects a rule, identity recognizes an entity, and authorization permits a principal to act; record them separately even when one component fills several roles.
+
+| Field | Compact key | Atlas prompt | Principal entries |
+|---|---|---|---|
+| Owner / resource custodian | Custodian | Who retains the value, resource, or collaborator, and who releases it? | [Composition](#association-aggregation-composition-and-dependency); [Lifecycle](#invariants-construction-and-lifecycle); [Delegation](#delegation-and-composition) |
+| Stable identity | Identity | What identifies the target across replacement or restart, and how are reuse and deletion handled? | [Identity](#identity-value-objects-and-entities); [Cardinality](#cardinality-and-object-graphs) |
+| Invariant coordinator | Coordinator | Which operations and component preserve the invariant when state changes? | [Encapsulation](#encapsulation); [Mutability](#mutability-and-invariants); [GRASP](#solid-and-grasp-as-design-prompts) |
+| Authorization | Authorization | Which principal may request each operation, under what policy and revocation rule? | [Interfaces and traits](#interfaces-traits-bounds-and-supertraits); [Late revocation](#late-revocation-after-external-effects-have-started); [Payment hold](#payment-hold-versus-caller-authorization) |
+| Access regime | Access | What may be observed, changed, copied, shared, or transferred, and which aliases are allowed? | [Encapsulation](#encapsulation); [Inheritance meanings](#inheritance-has-several-meanings) |
+| Validity horizon | Horizon | When does access expire or an observation become stale in memory, business lifecycle, or freshness terms? | [Validity clocks](#validity-clocks-memory-business-and-freshness); [Typestate](#typestate-and-state-machines) |
+| Execution domain | Execution | Where are overlapping operations coordinated, including suspension, reentrancy, processes, and transactions? | [Reentrancy](#reentrancy-under-guards-and-callbacks); [Mutability](#mutability-and-invariants) |
+| Failure boundary | Failure | Which effects survive rejection, cancellation, or partial failure, and who retries, reconciles, or compensates? | [Failure modeling](#null-absence-exceptions-and-result); [Late revocation](#late-revocation-after-external-effects-have-started); [Storage redesign](#5-worked-hierarchy-redesigns) |
+
+Evidence and assumptions accompany the eight decisions; they are not additional fields. Use `not applicable` with a reason or `not implemented` with its consequence; an unknown field is an open design issue.
 
 The entries follow **Classical intent → Relationship decision → Rust translation → Rust ownership mapping → Tradeoff.** Any model sketch below is conceptual pseudocode, not a claim that a snippet was compiled. The [executable laboratory](laboratory.md) is the source of compile evidence; this atlas makes no compiler claim for its sketches.
 
@@ -72,7 +89,7 @@ The entries follow **Classical intent → Relationship decision → Rust transla
 
 **Rust translation.** Represent an association with the least powerful link that fits: a borrowed reference for a scoped relation, an ID for a relation resolved elsewhere, or an owning handle when the object retains another value. A dependency may be only a function argument, generic parameter, imported trait, or service field. Represent a composed part as an owned field, `Box<T>`, or owned collection when the whole controls its lifetime. Model intentionally shared ownership with `Rc<T>` or `Arc<T>`; pair with `RefCell<T>` or a synchronization primitive only if shared mutation is required.
 
-**Rust ownership mapping.** Name the custodian, borrowers, invariant coordinator, caller permissions, sharing rule, and destruction rule for each relation. If a part can leave the whole, provide an explicit transfer operation. If two aggregates need the same entity, consider a stable ID or shared handle rather than claiming unique composition. For queued or spawned work, decide whether the task takes owned data or IDs or only borrows during a bounded call; state how it reports a missing target or failed operation.
+**Rust ownership mapping.** For each consequential relation, answer all eight contract fields: Custodian (including the destruction rule), Identity of the target, Coordinator, caller Authorization, Access regime (borrowers and sharing rule), Validity horizon, Execution domain, and Failure boundary. If a part can leave the whole, provide an explicit transfer operation. If two aggregates need the same entity, consider a stable ID or shared handle rather than claiming unique composition. For queued or spawned work, decide whether the task takes owned data or IDs or only borrows during a bounded call; state how it reports a missing target or failed operation.
 
 **Tradeoff.** Inline composition is simple and makes destruction follow ownership, but Rust references cannot outlive their referents. IDs make persistence and cycles easier but move resolution and missing-target errors to runtime. Reference counting permits shared lifetimes but introduces counting overhead and can leak on strong reference cycles; it does not make mutation automatically safe.
 
@@ -190,7 +207,7 @@ The entries follow **Classical intent → Relationship decision → Rust transla
 
 ### Liskov substitution and behavioral contracts
 
-**Classical intent.** A subtype should preserve the expectations that clients may rely on through the supertype: it must not strengthen required preconditions, weaken guaranteed postconditions, or invalidate the supertype's invariants and history constraints. Liskov and Wing frame behavioral subtyping in terms of specifications, not just matching method signatures ([paper](https://www.cs.cmu.edu/~wing/publications/LiskovWing94.pdf)).
+**Classical intent.** A subtype should preserve the expectations that clients may rely on through the supertype: it must not strengthen required preconditions, weaken guaranteed postconditions, or invalidate the supertype's invariants and history constraints. Liskov and Wing frame behavioral subtyping in terms of specifications, not just matching method signatures ([paper](https://www.cs.cmu.edu/~wing/publications/LiskovWing94.pdf)). Bertrand Meyer's [Design by Contract](../research/literature.md#s124--design-by-contract) (1988, 1992, 1997; Eiffel) formalized preconditions, postconditions, and class invariants as explicit class-level contract obligations preceding ROO's use of the term.
 
 **Relationship decision.** Specify what every implementation preserves: preconditions, postconditions, invariants, history, side effects, and failure outcomes. A replacement must respect clients’ retained relationships and authorization limits, including across deferred work or retries.
 
@@ -257,6 +274,66 @@ The entries follow **Classical intent → Relationship decision → Rust transla
 
 **Tradeoff.** Typestate can make illegal sequences unrepresentable for code compiled against the API, but creates more types and can be cumbersome when states come from external data, persistence, or user input. Parse and validate external state at the boundary; compile-time states do not replace runtime validation.
 
+### Validity clocks: memory, business, and freshness
+
+**Classical intent.** Object-oriented code often treats a reachable reference as a usable one. Reachability, domain state, and the age of an observation answer different questions.
+
+**Relationship decision.** Record the Validity horizon against three independent clocks ([Chapter 1 §1.7](01-foundations.md#17-lifetimes-describe-access-validity)): **memory validity** (is this access still backed by live storage?), **business validity** (does the domain still permit the action, for example an order that is not cancelled?), and **observation freshness** (is the observed value recent enough, for example a price or provider status?). Each clock needs its own check and its own owner of the revalidation step. Memory validity can end while the other two hold: dropping an owned value or a request buffer invalidates every view borrowed from it, even though the persisted domain state remains valid and recent. Conversely, a view can remain memory-valid after the order is cancelled or its status has gone stale.
+
+**Rust translation.** Lifetimes and the borrow checker express the memory clock for safe references: a view cannot outlive its owner. They say nothing about business validity or freshness. Business validity needs a domain check, such as a state or version test at the Coordinator; freshness needs a timestamp, version, or conditional read with a stated acceptable age. Languages with managed references can keep an object reachable after its resource is closed, so the same memory-clock question applies to closed streams, recycled buffers, and pooled handles.
+
+**Rust ownership mapping.** A request-scoped view borrows from the request's owner and ends with it. Work that must outlive the request takes an owned message, a snapshot with a declared version, or a stable ID that is resolved again later. Passing a snapshot across a boundary converts a memory-valid borrow into an observation whose freshness must be judged separately.
+
+**Tradeoff.** Borrowed views are cheap and statically bounded but short-lived. Owned snapshots survive longer but can be stale, and IDs require lookup and missing-target handling. A passing memory check is not evidence that the business or freshness clocks still hold.
+
+### Reentrancy under guards and callbacks
+
+**Classical intent.** An operation that invokes an overridable method, listener, or callback may be called back into the same object before the first call finishes. The object's invariants must hold at every point where control leaves it.
+
+**Relationship decision.** State in the Execution domain which calls can overlap, which callbacks may run while a guard is held, and whether reentrancy is part of the protocol. A callback is unknown code: it can request another operation, change what an earlier check observed, or acquire locks in a different order. Default to gathering a minimal owned command or snapshot, releasing the guard, performing the callback or other external work, and revalidating on return anything whose version or permission could have changed ([Chapter 2 §2.7](02-relationship-design.md#27-suspension-concurrency-and-reentrancy)). A design that deliberately holds a guard across a callback needs a stated reentrancy rule, lock ordering, and a latency and contention justification.
+
+**Rust translation.** `Mutex<T>` and `RwLock<T>` are not reentrant locks, so locking again from within a callback can deadlock or panic. A conflicting `RefCell` borrow panics at runtime unless a fallible `try_borrow` variant handles it. The standard documentation covers [`Mutex`](https://doc.rust-lang.org/std/sync/struct.Mutex.html) and [`RefCell`](https://doc.rust-lang.org/std/cell/struct.RefCell.html). Neither primitive says which reentrant calls the domain should accept or what state a rejected reentrant call leaves.
+
+**Rust ownership mapping.** A guard is a scoped access capability; passing it to a callback extends that access to code the Coordinator does not control. Pass the callback an owned command or a narrow view instead, and keep the guard in the Coordinator.
+
+**Tradeoff.** Holding a guard keeps check-and-act atomic but lengthens the critical section and widens deadlock and reentrancy exposure. Releasing the guard shortens it but requires versioned revalidation, and the intervening state change may force a retry or rejection.
+
+### Late revocation after external effects have started
+
+**Classical intent.** A permission check at the start of an operation is a snapshot of policy. Policy can change while the operation is still running.
+
+**Relationship decision.** Separate the revocation point from the effect point. A revocation before an effect starts can stop that effect only if Execution revalidates Authorization at, or coordinates it with, the point of execution; an earlier observation cannot authorize a later action. Once an external effect has started or its outcome is unknown, local code can no longer undo it. Route that case through the Failure boundary: keep the attempt identity, resolve the unknown outcome with the provider, and retry, reconcile, or compensate under a stated policy. Compensation is a new operation with its own Authorization. It is not a rollback, and it may be partial or unavailable.
+
+**Rust translation.** Dropping a future, returning early with `Err`, or releasing a guard releases local state; it does not reverse a remote call that already succeeded ([Chapter 2 §2.6](02-relationship-design.md#26-lifecycle-boundaries-are-not-transaction-boundaries)). Model the uncertain outcome as an explicit value, such as `Unknown { attempt_id }`, and make the revoked-versus-executed distinction visible in the result type.
+
+**Rust ownership mapping.** Retain the immutable attempt identifier and reconciliation inputs as owned data before the external call starts. The reconciling component then needs no borrow of the revoked caller's session or request.
+
+**Tradeoff.** Revalidating before each externally visible step narrows the window but cannot close it for a step already in flight. A lock or transaction held across the external call can narrow it further at a latency and availability cost. The [authorization example](../case-studies/orders-payments/authorization/README.md) tests revocation after observation but before execution. It does not establish behavior after an external effect has started, which this contract field still leaves to Failure.
+
+### Payment hold versus caller authorization
+
+**Classical intent.** In payment systems, a pre-authorization places a hold: a provider-side reservation of funds against an instrument, later captured or released. The word “authorization” here names a financial reservation and is not a statement about the caller.
+
+**Relationship decision.** Keep two questions apart. The hold is a domain fact about funds. The provider is its Custodian, an attempt or hold ID is its Identity, its expiry is business validity under Horizon, and a timeout or failed capture belongs to Failure. Caller Authorization asks whether a principal may request each operation, such as place a hold, capture, void, or refund, under current policy. A valid hold does not entitle any caller to capture it, and an authorized caller cannot create funds the provider has not reserved. Record the hold's lifecycle and the caller's permission as separate decisions, and check the caller's permission again at each operation that can move money, including a late void or refund.
+
+**Rust translation.** Use distinct types or states for the two concepts, for example `HoldId` or a held-payment state for the reservation, and a separate capability or policy check for the caller. A function that accepts `&mut Payment` proves an access condition, not an entitlement to refund ([Chapter 1 §1.4](01-foundations.md#14-encapsulation-protects-meaningful-transitions)). The [behavioral subtyping discussion](01-foundations.md#16-behavioral-subtyping-and-inheritance) covers the contract that a payment operation promising reservation of the requested amount cannot silently reserve less, with timeouts treated as uncertain outcomes.
+
+**Rust ownership mapping.** The application owns its record of the attempt and hold identifier; the provider owns the reservation itself. A cloned hold record is a snapshot and not a second reservation.
+
+**Tradeoff.** Separating the concepts adds a type and a policy check, but it prevents a successful reservation from being read as permission. Provider-specific expiry, partial capture, and reversal rules vary and must be taken from the provider's own contract, which this atlas does not specify.
+
+### Composition limits and workflow readiness
+
+**Classical intent.** Delegation and wrapper composition let small components be combined into a larger behavior. Each component can satisfy its own specification while the combination still fails to preserve a cross-component promise.
+
+**Relationship decision.** Review related contracts together. Several locally plausible records can still allow a global invariant to fail or a workflow to stop making progress: a Failure promise of 30-day reconciliation against a Custodian that deletes the attempt record after one day; Identity that permits key reuse against an Access path with no version check; Authorization promising revocation before a transition against Execution that checks only an earlier snapshot ([Chapter 2 §2.9](02-relationship-design.md#check-the-decisions-together)). Look for conflicting promises, not merely different intervals or participants. Review is manual: ROO supplies no automatic composition or conflict detector, and a filled worksheet is not approval.
+
+**Rust translation.** Types, traits, and wrappers can make each component's boundary explicit, but they cannot check a promise that spans components, stores, or processes. Treat the composed workflow as its own relationship with a named Coordinator and Failure boundary.
+
+**Rust ownership mapping.** Name the Custodian at every hand-off in the workflow, and record who retains the identifiers needed for retry or reconciliation after each step.
+
+**Tradeoff.** A relationship is ready for implementation when all eight fields have concrete answers and important invariants have named enforcement mechanisms. It is ready for production only after its persistence, authorization, execution, and failure assumptions have been verified in the real environment. The local laboratory cannot establish those production properties.
+
 ## 5. Worked hierarchy redesigns
 
 These are design exercises, not complete implementations. Sketches are deliberately schematic and must not be treated as compilable Rust.
@@ -304,10 +381,16 @@ These are design exercises, not complete implementations. Sketches are deliberat
 | Interfaces, traits, bounds, trait objects, supertraits | [Traits](#interfaces-traits-bounds-and-supertraits) |
 | Associated types, variance, coherence | [Advanced trait design](#associated-types-variance-and-coherence) |
 | State/implementation/interface/behavioral inheritance | [Inheritance meanings](#inheritance-has-several-meanings) |
-| LSP contracts, diamond issue | [Contracts](#liskov-substitution-and-behavioral-contracts); [diamond](#the-diamond-problem) |
+| LSP and Design by Contract; diamond issue | [Contracts](#liskov-substitution-and-behavioral-contracts); [diamond](#the-diamond-problem) |
 | SOLID, GRASP | [Design prompts](#solid-and-grasp-as-design-prompts) |
 | Null, `Option`, exceptions, `Result` | [Failure modeling](#null-absence-exceptions-and-result) |
 | Typestate | [Typestate](#typestate-and-state-machines) |
+| Memory validity, business validity, observation freshness | [Validity clocks](#validity-clocks-memory-business-and-freshness) |
+| Reentrancy, guards, callbacks | [Reentrancy](#reentrancy-under-guards-and-callbacks) |
+| Revocation after external effects start | [Late revocation](#late-revocation-after-external-effects-have-started) |
+| Payment hold (pre-authorization) versus caller authorization | [Payment hold](#payment-hold-versus-caller-authorization) |
+| Multi-contract composition, workflow readiness | [Composition limits](#composition-limits-and-workflow-readiness) |
+| Eight canonical contract fields | [Contract field map](#contract-field-map) |
 | Two hierarchy redesigns | [Worked redesigns](#5-worked-hierarchy-redesigns) |
 
 ## Sources and limits
@@ -320,6 +403,7 @@ The references below are primary language documents, standards, or the original/
 - Oracle, [Java Tutorials: Object-Oriented Programming Concepts](https://docs.oracle.com/javase/tutorial/java/concepts/), [interfaces](https://docs.oracle.com/javase/tutorial/java/IandI/interfaceDef.html), and [method overriding and defaults](https://docs.oracle.com/javase/tutorial/java/IandI/override.html). These tutorials include Java SE 8-era material; use the current Java Language Specification for release-specific rules.
 - Object Management Group, [Unified Modeling Language 2.5.1](https://www.omg.org/spec/UML/2.5.1/PDF), especially association ends and composite aggregation. Shared aggregation semantics are intentionally less prescriptive than composition.
 - Barbara Liskov and Jeannette Wing, [“A Behavioral Notion of Subtyping”](https://www.cs.cmu.edu/~wing/publications/LiskovWing94.pdf), ACM Transactions on Programming Languages and Systems, 16(6), 1994.
+- Bertrand Meyer, *Object-Oriented Software Construction* (Prentice Hall, 1988; 2nd ed. 1997) and “Applying ‘Design by Contract’,” *IEEE Computer* 25(10), 1992; see the project's [Design by Contract entry](../research/literature.md#s124--design-by-contract). Cited for the precondition/postcondition/class-invariant lineage; the ROO contract is a separate review artifact.
 - Robert C. Martin, [The SOLID Principles of Software Design](https://cleancoder.com/files/solid.md), course outline and associated design material.
 - Craig Larman, [Applying UML and Patterns excerpt on responsibility assignment and GRASP](https://www.informit.com/articles/article.aspx?p=360440&seqNum=2).
 

@@ -13,6 +13,10 @@ ROO (Relationship & Ownership Oriented design) is language-independent. Review o
 | Can callers bypass an invariant through fields, mutable views, setters, or reconstruction? | Visibility, mutation operations, and scenario evidence |
 | Does the execution boundary preserve the whole invariant under overlap? | Coordination, transaction, or serialization boundary and concurrent scenario |
 | What happens on stale lookup, invalid input, cancellation, or partial external failure? | Negative behavior, recovery path, and observed results |
+| If revocation can arrive after an external effect has started, does it route through `Failure` recovery or reconciliation rather than assuming local rollback? | Late-revocation scenario, cancellation or compensation path, `unknown` outcome handling, and observed result |
+| For chained contracts, do the joint `Custodian`, `Horizon`, `Authorization`, and `Failure` handoffs preserve the global invariant across revocation chains, compensation chains, `unknown` outcomes, and workflow progress ([§2.9 check the decisions together](../docs/02-relationship-design.md#check-the-decisions-together))? | Linked contracts, handoff scenario, and a manual trace of each chain: where revocation takes effect downstream, who compensates or reconciles each started effect, how an `unknown` outcome resolves, and what lets the workflow advance. ROO provides no automatic composition, conflict detection, or liveness guarantee, so this review is external |
+| Do acceptance tests and counterexamples reflect the intended domain policy, rather than echoing an unverified implementation assumption? | Independently sourced policy or oracle, expected results, and a check that fails on the faulty behavior |
+| Where relevant, how are failures correlated, resource/queue growth bounded, and degraded service handled? | Scenario-specific diagnostics, limits, responsible component, and checks; record missing coverage explicitly |
 | After the behavior is defined, do traits or interfaces expose the needed operations, and do implementations preserve their shared contract? | Port contract, implementations, and shared behavioral checks |
 | Does a hierarchy provide needed reuse, substitutability, or variation? | Alternatives and concrete extension scenario |
 | Can another language, runtime, store, or protocol preserve the same decisions with its own mechanisms? | Neutral contract and per-language enforcement limits |
@@ -24,3 +28,5 @@ Inspect the concrete check and its source candidate, rather than transferring
 a guarantee from compilation to storage, protocol behavior, or policy.
 
 Classify findings as a demonstrated defect, an unverified question, or an optional improvement. Include the violated requirement and a concrete scenario. Review code and sources directly rather than relying only on the author's description.
+
+Check related contracts together using [§2.9 check the decisions together](../docs/02-relationship-design.md#check-the-decisions-together); ROO supplies no automatic composition, conflict detection, or liveness guarantee, and a completed worksheet is neither a proof nor an organizational approval. Verify acceptance tests and counterexamples against the intended policy independently of the implementation so shared-oracle mistakes do not pass unnoticed.

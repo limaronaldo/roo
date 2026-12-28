@@ -34,12 +34,21 @@ system, a storage guarantee, or evidence that every design using it is correct.
 | Entity | A participant tracked across changes by an identity rule | What makes it the same entity tomorrow? |
 | Owner / resource custodian | Participant or mechanism retaining a resource and arranging its release | What keeps it available, and when is it released? |
 | Stable identity | A key with scope, version, reuse, and deletion rules | What does it identify, and for how long? |
-| Coordinator | Component and operations preserving an invariant | Where are conflicting changes prevented or detected? |
+| Invariant coordinator | Component and operations preserving an invariant (the contract's Coordinator field) | Where are conflicting changes prevented or detected? |
 | Authorization | Permission for a principal to request a named operation | Which policy applies, and how does revocation take effect? |
-| Access | Observation, lookup, command, sharing, or transfer | What can this participant actually obtain or change? |
+| Access regime | Permitted observation, lookup, command, copying, sharing, or transfer, including allowed aliases | What can this participant actually obtain or change, and which aliases may coexist? |
+| Validity horizon | Point at which access expires or an observation becomes stale in memory, business-lifecycle, or freshness terms | How long does this access or observation remain valid? |
 | Snapshot | Retained description of state at a declared time or version | How old may this observation be? |
 | Aggregate | A chosen domain consistency boundary | Which rules must change together? |
 | Execution domain | Where participating operations are coordinated | How can operations overlap or suspend? |
+| Failure boundary | Line between effects that survive rejection, cancellation, or partial failure and effects that do not, with the party that retries, reconciles, or compensates | Which effects survive failure, and who resolves the uncertain outcome? |
+
+Owner / resource custodian, Stable identity, Invariant coordinator, Authorization,
+Access regime, Validity horizon, Execution domain, and Failure boundary name the
+eight canonical fields of the
+[Relationship Contract](02-relationship-design.md#21-the-eight-field-relationship-contract);
+Object, Value, Entity, Snapshot, and Aggregate are general design terms those
+fields use rather than replace.
 
 These terms describe design obligations. Each platform has its own vocabulary
 and enforcement rules. A handler can retain loaded order data while a domain
@@ -99,6 +108,14 @@ without promising to be its subtype. A subtype must preserve the behavior
 clients rely on, including errors, invariants, and allowed state histories.
 [Liskov and Wing, 1994](https://www.cs.cmu.edu/~wing/publications/LiskovWing94.pdf).
 
+[Design by Contract](../research/literature.md#s124--design-by-contract)
+(Bertrand Meyer, Eiffel; 1988, 1992, 1997) is an established prior practice for
+attaching preconditions, postconditions, and class invariants to a component's
+contract in sequential, per-class reasoning. ROO does not replace that practice;
+it records a different, multi-party set of design obligations across resource
+custody, invariant coordination, revocable caller authorization, execution and
+reentrancy boundaries, and partial external failure.
+
 For example, a payment operation promising reservation of the requested amount
 cannot silently reserve less. A timeout fits only if the contract admits an
 uncertain result and defines recovery. Choose inheritance, composition, a
@@ -110,7 +127,13 @@ compare particular realizations.
 
 Distinguish memory validity, business validity, and observation freshness.
 A readable order snapshot can describe an already cancelled order. A durable
-identifier can still have valid syntax after its entity is deleted.
+identifier can still have valid syntax after its entity is deleted. The clocks
+can also diverge in the opposite direction: memory validity can expire on its
+own while business validity and freshness remain intact. For example, releasing
+an owned in-memory Order value or request buffer invalidates any borrowed view
+into it even though the persisted Order remains open, was fetched moments ago,
+and is still business-valid in storage; recovering access then requires an
+owned copy or resolving the durable ID again.
 
 For each relationship, state when access ends, which business states permit
 use, and when an observation must be refreshed. A task that outlives a request
@@ -120,8 +143,9 @@ Platform lifetime checks address only the properties their contracts cover.
 ## 1.8 Intellectual lineage and claim boundary
 
 ROO draws on information hiding, behavioral subtyping, ownership types,
-separation logic, capabilities, RAII, DDD, and typestate. Its proposal connects
-those ideas through a relationship worksheet and a review procedure.
+separation logic, capabilities, RAII, DDD, and typestate. Its candidate
+contribution connects those ideas through a relationship worksheet and a review
+procedure.
 
 Ownership types and separation logic have formal results for their own
 systems; a ROO worksheet is neither of those formal systems.
@@ -129,6 +153,21 @@ systems; a ROO worksheet is neither of those formal systems.
 [Reynolds, 2002](https://www.cs.cmu.edu/~jcr/seplogic.pdf).
 Platform-specific results such as [RustBelt](https://plv.mpi-sws.org/rustbelt/popl18/)
 likewise do not prove this methodology.
+
+Other core predecessors cited in this chapter, with full entries and access
+limits in the [literature ledger](../research/literature.md):
+
+- Responsibility-Driven Design and CRC cards: Wirfs-Brock and Wilkerson (1989),
+  “Object-Oriented Design: A Responsibility-Driven Approach”; Beck and
+  Cunningham (1989), “A Laboratory for Teaching Object-Oriented Thinking.”
+- Domain-Driven Design (aggregates and bounded consistency): Evans (2003;
+  reference edition 2015), *Domain-Driven Design*; Vernon (2011), *Effective
+  Aggregate Design*.
+- Sagas: Garcia-Molina and Salem (1987), “Sagas.”
+- Typestate: Strom and Yemini (1986), “Typestate: A Programming Language
+  Concept for Enhancing Software Reliability.”
+- Design by Contract: Meyer (1988, 1992, 1997); see
+  [Design by Contract](../research/literature.md#s124--design-by-contract).
 
 ROO makes no priority claim for these ideas. Its usefulness remains a
 hypothesis to evaluate through engineering review and experience.
