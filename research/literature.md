@@ -39,8 +39,6 @@ Entries S110–S123 follow up the remaining fourteen table rows. The
 accounts for every row, including unresolved thesis identity and unavailable
 full text. Papers used to investigate a thesis lead remain separately labeled;
 selected passage reading is not a complete critical reading of a dissertation.
-Entry S124 adds a bibliographic-only Design by Contract terminology record
-outside that 22-work thesis audit.
 
 Development integration note (2026-10-13): the dated source-access notes below
 are retained; this integration is not a fresh full-text audit of 123 sources.
@@ -51,8 +49,10 @@ URLs, source locations, access limits, and unresolved claims are retained here.
 This is not independent human validation.
 
 Subsequent update (2026-12-28): added entry S124 (Design by Contract;
-bibliographic record only, no full-text audit), bringing the ledger to 124
-source entries without altering the dated 2026-10-13 S01–S123 audit notes.
+bibliographic record only, no full-text audit, outside the 22-work thesis audit
+above), bringing the ledger to 124 source entries without altering the
+preserved S01–S123 dated source-access notes from the 2026-10-13 development
+integration.
 
 **Established** labels an existing published concept, not universal agreement or empirical superiority. **ROO translation** labels an interpretation for Rust. **Proposed synthesis** labels this edition's relationship contract and workflow. Neither latter label is a claim of historical priority. No secondary pattern blog is used as authority for the conceptual foundations below.
 

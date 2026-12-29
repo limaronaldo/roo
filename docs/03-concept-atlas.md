@@ -294,7 +294,7 @@ The entries follow **Classical intent → Relationship decision → Rust transla
 
 **Rust translation.** `Mutex<T>` and `RwLock<T>` are not reentrant locks, so locking again from within a callback can deadlock or panic. A conflicting `RefCell` borrow panics at runtime unless a fallible `try_borrow` variant handles it. The standard documentation covers [`Mutex`](https://doc.rust-lang.org/std/sync/struct.Mutex.html) and [`RefCell`](https://doc.rust-lang.org/std/cell/struct.RefCell.html). Neither primitive says which reentrant calls the domain should accept or what state a rejected reentrant call leaves.
 
-**Rust ownership mapping.** A guard is a scoped access capability; passing it to a callback extends that access to code the Coordinator does not control. Pass the callback an owned command or a narrow view instead, and keep the guard in the Coordinator.
+**Rust ownership mapping.** A guard is a scoped access capability; passing it to a callback extends that access to code the Coordinator does not control, and keeping a guard live in the Coordinator across a callback call (including via a borrowed view tied to that guard) still holds the lock or borrow on re-entry. By default, extract an owned command or detached snapshot and drop the guard before invoking the callback; pass a borrowed view only over that already-detached snapshot, or under the explicit guard-held exception above with its stated reentrancy and lock-ordering rules.
 
 **Tradeoff.** Holding a guard keeps check-and-act atomic but lengthens the critical section and widens deadlock and reentrancy exposure. Releasing the guard shortens it but requires versioned revalidation, and the intervening state change may force a retry or rejection.
 
