@@ -213,7 +213,7 @@ concern separation, and concept synchronizations all precede ROO. The proposed
 contribution is their integration into a relationship review procedure;
 historical distinctness and engineering benefit remain to be evaluated.
 
-The development research guide connects a selective 123-entry source ledger,
+The development research guide connects a selective 124-entry source ledger,
 the Garcia/Lucena comparison, proposed measurement adaptations, and the next
 evaluation questions. This is AI-assisted documentary review, with access
 limits recorded; it is neither independent human validation nor a MAAD result.

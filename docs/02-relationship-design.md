@@ -88,47 +88,59 @@ Relationship: Order -> Payment [1..n]
 Invariant: at most one captured charge per approved attempt; Order never shows
   "captured" without a recorded provider confirmation; an unknown outcome is
   never presented as success or as failure
-Custodian: the payment component retains attempt state and provider
-  correlation until the reconciliation window closes; Order retains only
+Custodian: the payment component retains attempt state, provider correlation,
+  and audit entries through the reconciliation window and the stated
+  post-window audit/refund retention period; Order retains only
   PaymentAttemptId and a status observation
 Identity: PaymentAttemptId, scoped to one OrderId and stable across retry and
   restart; never reused after deletion; provider reference recorded once known;
   the amount snapshot names the Order version it was taken from
-Coordinator: only the payment component's submit/capture/cancel/reconcile
+Coordinator: only the payment component's submit/capture/cancel/refund/reconcile
   operations write attempt state; Order status changes by conditional update on
   Order version
 Authorization: principal role "order approver" (refund: "payment operator")
   under the policy owned by the deploying service's identity provider; checked
-  when the command is created and checked again on resume, after any suspension
-  and before the attempt is persisted or the provider request is sent;
-  revocation observed before dispatch rejects the command and installs
-  nothing; revocation observed after dispatch does not undo the provider
-  request and is handled under Failure; the staleness bound of the policy
-  source is stated, because a revocation not yet visible cannot be enforced
+  when the command is created and rechecked after any pre-dispatch suspension
+  or queue wait, strictly before the attempt is durably persisted as
+  "unknown/pending" and dispatched to the provider; revocation observed before
+  dispatch rejects the command and installs nothing; revocation observed after
+  dispatch does not undo or discard the provider request and is handled under
+  Failure; the staleness bound of the policy source is stated, because a
+  revocation not yet visible cannot be enforced
 Access: Order sends an owned command (OrderId, Order version, amount, currency,
   attempt id); the payment component returns a status view; no guard or
   mutable Order reference is held across the provider call
-Horizon: the command is valid for its Order version and until the post-resume
-  permission recheck; a status view is stale once the attempt version changes
-  or the reconciliation window ends; attempt records outlive that window
-Execution: the caller task suspends at the provider call (an async await or a
-  process hop); local guards are released first; on resume, Horizon is
-  revalidated (Order version, permission, attempt state) before any local
-  transition; the attempt row is coordinated by the payment store, not by a
-  loaded Order
-Failure: validation or revoked-before-dispatch rejects without effects;
-  timeout or lost response records the attempt as "unknown/pending" under its
-  durable reconciliation key (attempt id plus provider reference, if any), and
-  a reconciler queries the provider until a terminal state; revoked-after-
-  dispatch records "revoked-after-dispatch", requests cancellation or void if
-  the provider supports it, otherwise schedules a compensating refund, and
-  appends an audit entry (principal, revocation time, dispatch time, attempt
-  id); dropping the local task or lock rolls back nothing remote
+Horizon: the command is valid for its Order version until the pre-dispatch
+  permission recheck and durable attempt persistence; once dispatched, the
+  persisted attempt record (not the caller's command) governs reconciliation
+  and post-dispatch handling; a status view is stale once the attempt version
+  changes or the reconciliation window ends; attempt records outlive the
+  reconciliation window through the audit/refund retention period
+Execution: local guards are released before any queue wait or provider call
+  (an async await or a process hop); after a pre-dispatch wait, recheck Order
+  version and Authorization before persisting the attempt as "unknown/pending"
+  and calling the provider; once the attempt is persisted and dispatched,
+  resuming from the provider call records the confirmed outcome or retains
+  "unknown/pending" under the persisted attempt (never discarding a confirmed
+  or uncertain remote effect on Order-version drift or caller revocation) and
+  routes any post-dispatch revocation through Failure; the attempt row is
+  coordinated by the payment store, not by a loaded Order
+Failure: validation or revoked-before-dispatch rejects without effects; the
+  payment component durably persists attempt intent as "unknown/pending" under
+  its reconciliation key (attempt id, plus provider reference once known)
+  before calling the provider, so a timeout, lost response, or crash leaves
+  that durable record for a reconciler that queries the provider until a
+  terminal state; revoked-after-dispatch records "revoked-after-dispatch"
+  without discarding the provider effect, requests cancellation or void if the
+  provider supports it, otherwise schedules a compensating refund, and appends
+  an audit entry (principal, revocation time, dispatch time, attempt id);
+  dropping the local task or lock rolls back nothing remote
 Evidence: executable revocation traces for the order-approval case live in the
   authorization case study; provider deduplication, store atomicity, and
   policy-source latency are unverified assumptions here
 Open: provider cancellation semantics after capture; who may override a
-  revoked-after-dispatch hold; retention length versus reconciliation window
+  revoked-after-dispatch hold; exact post-reconciliation archival/retention
+  duration
 ```
 
 This worked contract is review text, not a proof. The
@@ -212,7 +224,12 @@ asks the corresponding questions about runtimes, stores, and protocols.
 
 Assume a small ordering application, one currency per Order, local validation before persistence, and an external payment provider.
 LineItems belong to one Order; Customers and Payments have independent durable identity.
-This baseline design leaves caller policy open. The separate [authorization design case](../case-studies/orders-payments/authorization/DESIGN.md) supplies an operation/revocation policy; it is not a prerequisite for every domain model.
+The table below records illustrative caller-authorization boundaries for the
+cross-service edges while leaving `Order -> LineItem`'s caller policy outside
+the local example; concrete operation/revocation rules belong to the deploying
+service's policy (the separate [authorization design case](../case-studies/orders-payments/authorization/DESIGN.md)
+is one reference policy, not a prerequisite or universal requirement for every
+domain model; see §2.7).
 A submitted order retains commercial snapshots needed to explain its historical total.
 Events are immutable descriptions of committed transitions, copied or transferred to consumers.
 These are teaching assumptions, not universal commerce rules or a production payment design.
@@ -222,7 +239,7 @@ These are teaching assumptions, not universal commerce rules or a production pay
 | Order → LineItem | Order owns item values; line ID local to Order if needed | Order coordinates mutation; callers get shared views | Caller policy supplied outside this local example | Until removal or release; commercial data frozen at submission; local operation | Reject invalid quantity/currency/overflow before installing change; persist aggregate consistently |
 | Order → Customer | Order owns CustomerId and checkout snapshot; customer store owns customer state | Customer service mutates Customer; Order resolves a read view | Principal must be permitted to read customer data; checked at resolution | ID may outlive any loaded Customer; snapshot is intentionally historical | Missing/deleted customer has explicit policy; no automatic cascade from Order deletion |
 | Order → Payment | Order retains PaymentId/status observation; payment component owns attempt state | Payment component controls payment hold (pre-auth)/capture/refund; Order requests commands | Principal role permitted per operation; rechecked after suspension and before dispatch; late revocation handled under Failure | Separate lifecycles; calls can cross tasks/processes | Timeout may mean unknown provider outcome; reconcile using stable attempt identity; revocation after dispatch needs cancellation, compensation, or `unknown` plus audit trail |
-| Payment → Order | Payment stores OrderId and agreed amount snapshot | Lookup or message; no unrestricted mutable back-reference | Checked on every command; a stored OrderId confers no permission | Durable correlation | Reject amount/version mismatch; handle missing Order according to retention policy |
+| Payment → Order | Payment stores OrderId and agreed amount snapshot | Lookup or message; no unrestricted mutable back-reference | Caller-policy decision boundary stated per command; a stored OrderId confers no permission | Durable correlation; order-status updates coordinated by the owning order store/coordinator | Reject amount/version mismatch; handle missing Order according to retention policy |
 | Order → Event | Order operation produces event value; outbox/log takes custody if persisted | Event payload fixed after construction; publisher has delivery capability | Publishing is the service's own permission; event content grants readers nothing | Event retention independent of loaded Order | State and outbox require a real transaction if atomicity is claimed; duplicate delivery needs consumer policy |
 | Event → Customer/Order/Payment | Event owns copied IDs and minimal necessary facts | Consumer resolves through its own API or uses historical facts | Consumer's own principal and policy apply on resolution | Durable fact, potentially stale relative to current state | Missing entity is representable; replay does not imply permission to repeat the original effect |
 
@@ -303,20 +320,29 @@ reentrancy. A sequential coordinator still needs policies for queued work,
 retries, shutdown, and partial external success. Platform threading and async
 rules belong in the [implementation guides](implementations.md).
 
-**Worked reentrancy scenario.** An `Order` notifies a status listener (a
-webhook or callback) when it is approved. The listener reacts by calling back
-into the same `Order`, for example to cancel it. The unsafe design invokes the
-listener while the coordinator's guard or exclusive mutable access is held.
-With a non-reentrant lock the callback deadlocks. With a reentrant lock or
-checked-borrow mechanism it observes a half-installed transition. In either
-case it may act with a permission that was revoked after the original request.
-The safe pattern extracts an owned event, releases the guard, and delivers the
-callback only after the state commit; a re-entering call is a new operation
-that revalidates version and permission.
+**Worked reentrancy scenario (illustrative; not implemented in this repository's laboratories).**
+An `Order` notifies a status listener (a webhook or callback) when it is
+approved. The listener reacts by calling back into the same `Order`, for
+example to cancel it. The unsafe design invokes the listener while the
+coordinator's guard or exclusive mutable access is held. With a non-reentrant
+lock the callback deadlocks. With a runtime exclusive-borrow check (see the
+[Rust mapping](rust-relationship-mapping.md) and
+[concept atlas](03-concept-atlas.md#reentrancy-under-guards-and-callbacks))
+conflicting re-entry is rejected or panics rather than exposing partial state.
+With a reentrant lock or unguarded shared alias the callback proceeds and can
+observe a half-installed transition; on any path that proceeds without
+revalidation, it may also act under a permission that was revoked after the
+original request. The safe pattern extracts an owned event, releases the guard,
+and delivers the callback only after the state commit; a re-entering call is a
+new operation that revalidates version and permission.
+
+Illustrative protocol sketch and worked contract (design text, not compiled
+code or observed laboratory evidence):
 
 ```text
 unsafe: lock Order -> install transition -> call listener(order) while locked
-        -> listener calls Order.cancel -> deadlock, or sees partial state
+        -> listener calls Order.cancel -> deadlock, runtime exclusive-access
+        rejection, or partial-state observation (reentrant/unguarded)
 safe:   lock Order -> validate + install transition -> build owned event ->
         unlock -> deliver event (or queue it) -> listener calls Order.cancel
         as a new operation -> lock -> revalidate version + permission
@@ -344,9 +370,14 @@ Execution: the transition commits under the Order coordinator; the guard is
 Failure: listener failure or panic never rolls back a committed transition;
   undelivered events stay with the outbox or are recorded as unknown; a
   re-entering call with a stale version or revoked principal is rejected
-Evidence: reentrancy test (listener calls Order.cancel after approval) with no
-  deadlock; stale-version and revoked-principal rejection tests; review of
-  the guard-release point
+Evidence: illustrative required checks (not implemented in this repository's
+  laboratories; none of StatusListener, transition_seq, Order.cancel, or
+  callback reentrancy is exercised in src/ or case-studies/): reentrancy test
+  (listener calls Order.cancel after approval) with no deadlock; stale-version
+  and revoked-principal rejection tests; review of the guard-release point
+Open: atomic commit between Order transition and outbox enqueue; listener
+  retry/backoff and dead-letter policy; executable reentrancy verification in
+  a concrete runtime
 ```
 
 Reentrancy is acceptable under a guard only when the protocol says so. In that
@@ -472,8 +503,9 @@ requires the composition checklist: cross-contract invariants have coordinators,
 handoffs preserve Custodian, Identity, Authorization, Horizon, and Failure,
 revocation and compensation chains terminate, and no `unknown` outcome is
 stranded. Per-relationship readiness does not imply workflow-level readiness.
-Manual or peer-model review exposes cross-contract conflicts; it does not prove
-composition or liveness, and ROO provides no automatic composition checker.
+Manual review (optionally assisted by a separate reviewer or model role) can
+help expose cross-contract conflicts, without guaranteeing detection or proving
+composition or liveness; ROO provides no automatic composition checker.
 
 Open evaluation questions include how much notation teams will maintain, how contracts should evolve with schema versions, and which review metrics predict reduced defects.
 The initial convention is to document significant relationships rather than every scalar field, and to update their contracts when custody, coordination, authorization, or failure behavior changes.

@@ -109,11 +109,13 @@ clients rely on, including errors, invariants, and allowed state histories.
 [Liskov and Wing, 1994](https://www.cs.cmu.edu/~wing/publications/LiskovWing94.pdf).
 
 [Design by Contract](../research/literature.md#s124--design-by-contract)
-(Bertrand Meyer, Eiffel; 1988, 1992, 1997) is an established prior practice for
-attaching preconditions, postconditions, and class invariants to a component's
-contract in sequential, per-class reasoning. ROO does not replace that practice;
-it records a different, multi-party set of design obligations across resource
-custody, invariant coordination, revocable caller authorization, execution and
+(Bertrand Meyer, Eiffel; 1988, 1992, 1997 — recorded in S124 at a
+bibliographic level without a full-text audit of concurrency extensions such as
+SCOOP) is an established prior practice for attaching preconditions,
+postconditions, and class invariants to a component's contract in sequential,
+per-class reasoning. ROO does not replace that practice; it records a
+different, multi-party set of design obligations across resource custody,
+invariant coordination, revocable caller authorization, execution and
 reentrancy boundaries, and partial external failure.
 
 For example, a payment operation promising reservation of the requested amount
@@ -123,7 +125,9 @@ closed family, or another mechanism after stating that behavior.
 The [concept atlas](03-concept-atlas.md) and [cross-language mappings](06-cross-language.md)
 compare particular realizations.
 
-## 1.7 Access validity and the three clocks { #17-lifetimes-describe-access-validity }
+<a id="17-lifetimes-describe-access-validity"></a>
+
+## 1.7 Access validity and the three clocks
 
 Distinguish memory validity, business validity, and observation freshness.
 A readable order snapshot can describe an already cancelled order. A durable
@@ -154,14 +158,14 @@ systems; a ROO worksheet is neither of those formal systems.
 Platform-specific results such as [RustBelt](https://plv.mpi-sws.org/rustbelt/popl18/)
 likewise do not prove this methodology.
 
-Other core predecessors cited in this chapter, with full entries and access
+Other core predecessors for this method, with full entries and access
 limits in the [literature ledger](../research/literature.md):
 
 - Responsibility-Driven Design and CRC cards: Wirfs-Brock and Wilkerson (1989),
   “Object-Oriented Design: A Responsibility-Driven Approach”; Beck and
   Cunningham (1989), “A Laboratory for Teaching Object-Oriented Thinking.”
-- Domain-Driven Design (aggregates and bounded consistency): Evans (2003;
-  reference edition 2015), *Domain-Driven Design*; Vernon (2011), *Effective
+- Domain-Driven Design (aggregates and bounded consistency): Evans (2015
+  reference), *Domain-Driven Design Reference*; Vernon (2011), *Effective
   Aggregate Design*.
 - Sagas: Garcia-Molina and Salem (1987), “Sagas.”
 - Typestate: Strom and Yemini (1986), “Typestate: A Programming Language

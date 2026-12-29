@@ -12,10 +12,9 @@ Every pre-1.0 edition is a preview, and the version selector and release tag
 identify which one you are reading; a published snapshot is not a maturity
 certification. **v0.1.0** is the tagged first edition (preview); it keeps its
 original field grouping, which combined coordination with caller permission,
-and its published wording is unchanged. This page describes the **current
-eight-field development edition**, in which Coordinator and Authorization are
-separate fields; claims here about “the eight fields” do not apply to the
-v0.1.0 snapshot. The project has no documented field study demonstrating that
+and its published wording is unchanged. This page describes **this eight-field edition**, in which Coordinator and
+Authorization are separate fields; claims here about “the eight fields” do not
+apply to the v0.1.0 snapshot. The project has no documented field study demonstrating that
 ROO improves delivery speed, defect rates, or architectural quality.
 
 ## Academic position
@@ -56,7 +55,7 @@ claim that ROO exhausts or supersedes these traditions.
 | Aggregate consistency and identity | [Evans, 2015 reference](../research/literature.md#s06--domain-driven-design); [Vernon, 2011](../research/literature.md#s62--aggregate-consistency-and-identity) | Invariant boundaries, references by identity, and consistency between aggregates are prior art. ROO's separate review questions do not establish that DDD conflates these concerns. |
 | Separating and composing agency concerns | [Garcia, Lucena, and Cowan, 2004; Garcia's thesis](../research/literature.md#s65--agents-and-separation-of-concerns) | Interaction and other crosscutting concerns, comparative evaluation, and diffusion metrics precede ROO. A different implementation technique does not establish greater conceptual depth or superior outcomes. |
 | Ownership, resource reasoning, and state-dependent operations | [Ownership types](../research/literature.md#s21--ownership-types); [SafeJava, 2004](../research/literature.md#s100--safejava-and-persistent-object-upgrades); [separation logic](../research/literature.md#s22--separation-logic); [RustBelt](../research/literature.md#s23--rustbelt); [typestate, 1986](../research/literature.md#s35--typestate) | These provide specific mechanisms and formal results. SafeJava also addresses persistent object upgrades; a blanket volatile-heap-only description is inaccurate. Their guarantees do not automatically extend to business policy or remote effects. |
-| Design by Contract (Meyer; Eiffel) | [Design by Contract](../research/literature.md#s124--design-by-contract): Meyer, 1988, 1992, 1997 | Preconditions, postconditions, class invariants, and contract-respecting subtyping within one program are prior art, and ROO's vocabulary overlaps in spirit. Those contracts address a component's obligations to its callers; they do not by themselves record multi-party custody, caller-permission revocation between observation and execution, concurrent coordination, or the surviving effects and unknown outcomes of a remote failure. ROO's worksheet is a review record for those questions, not a runtime assertion mechanism or a replacement for executable contracts. |
+| Design by Contract (Meyer; Eiffel) | [Design by Contract](../research/literature.md#s124--design-by-contract): Meyer, 1988, 1992, 1997 (bibliographic record only; no full-text audit) | Preconditions, postconditions, class invariants, and contract-respecting subtyping are prior art, and ROO's vocabulary overlaps in spirit. In the sequential, per-class pre/postcondition and class-invariant formulation recorded in S124 (without a full-text audit of concurrency extensions such as Eiffel's SCOOP), those contracts address a component's obligations to its callers rather than recording multi-party custody, caller-permission revocation between observation and execution, or the surviving effects and unknown outcomes of a remote failure. ROO's worksheet is a review record for those questions, not a runtime assertion mechanism or a replacement for executable contracts. |
 | Formal contracts, design exploration, and architectural fault models | [Benveniste et al., 2018](../research/literature.md#s34--contracts-for-system-design); [Alloy](../research/literature.md#s39--alloy-and-bounded-design-analysis); [AADL EMV2 report, 2016](../research/literature.md#s64--architectural-fault-modeling) | Failure modeling already exists in architectural formalisms. A natural-language worksheet has no automatic compatibility, composition, refinement, or proof semantics. It can supply obligations for a separate model. |
 | Capabilities and relationship-based authorization | [Capability-oriented design](../research/literature.md#s24--capability-oriented-design); [Fong, 2011](../research/literature.md#s36--relationship-based-access-control); [Zanzibar, 2019](../research/literature.md#s37--zanzibar) | Permission through explicit grants and relationships precedes ROO. A reference, known ID, or completed Authorization field does not enforce a policy. |
 | Distributed boundaries and recovery | [Waldo et al., 1994](../research/literature.md#s38--local-and-distributed-interaction); [Sagas, 1987](../research/literature.md#s19--sagas); [distributed transaction guarantees](../research/literature.md#s66--distributed-transaction-guarantees); [Bailis, 2015](../research/literature.md#s102--invariant-confluence-and-coordination-avoidance) | Partial failure and compensation require explicit protocols. Sagas (Garcia-Molina and Salem, 1987) recover a long-lived transaction by splitting it into steps, each with a compensating step that runs if a later step fails; that is a recovery mechanism. ROO supplies no such mechanism: it is a pre-implementation checklist requiring any compensation or reconciliation named in Failure to be tied back to the Custodian that retains the attempt record, the Identity that resolves it after restart, and the Authorization under which the compensating action still runs. Coordination requirements depend on operations, invariants, and assumptions. Distributed databases can provide atomic transactions within their scope; neither local rollback nor a product category establishes atomicity over independent external effects. |
@@ -225,17 +224,23 @@ contract, and define operational handling
 of unresolved attempts, cancellation, retention, and deletion.
 
 Two revocation regimes must stay separate. **Pre-effect revocation under a
-coordinator lock or protected transaction** is what the
+coordinator lock or protected transaction** stops a local transition when
+permission is rechecked before execution commits. The
 [authorization example](../case-studies/orders-payments/authorization/README.md)
-and the [HTTP authorization extension](../case-studies/orders-payments/http/AUTHORIZATION.md)
-exercise within their declared boundaries: permission is rechecked before the
-local transition commits, so a revocation observed before execution blocks it.
+exercises only that pre-effect regime under a process-local coordinator lock.
 **Late or distributed revocation** arrives after an external effect has already
-started, or across independent services. A local check cannot roll back that
-remote effect. Such a design needs explicit cancellation, compensation, or
-`unknown`-state reconciliation recorded in Failure, and neither example proves
-that post-dispatch path; a revoked principal's in-flight effect may still
-complete.
+started, or across independent services, where local checks cannot roll back
+the remote effect. The
+[HTTP authorization extension](../case-studies/orders-payments/http/AUTHORIZATION.md)
+exercises pre-effect revocation at each guarded transaction and also tests
+revocation and crash recovery after its simulated provider effect commits:
+local state stays `Pending` (or `Refunding`) with one provider record, no
+terminal event is fabricated, and a separate `reconcile`-only principal
+finalizes the stored attempt within one synthetic PostgreSQL/WAL domain.
+Neither example tests an independent remote provider outside that WAL domain,
+mid-flight cancellation or void, or revocation-triggered compensating refunds;
+those paths remain design obligations in Failure, and a revoked principal's
+in-flight effect may still complete.
 
 Local rollback does not reverse an independent provider effect. Borrow checking
 does not serialize another process's database writes. Crash-restart/WAL tests

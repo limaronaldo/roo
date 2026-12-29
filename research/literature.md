@@ -39,6 +39,8 @@ Entries S110–S123 follow up the remaining fourteen table rows. The
 accounts for every row, including unresolved thesis identity and unavailable
 full text. Papers used to investigate a thesis lead remain separately labeled;
 selected passage reading is not a complete critical reading of a dissertation.
+Entry S124 adds a bibliographic-only Design by Contract terminology record
+outside that 22-work thesis audit.
 
 Development integration note (2026-10-13): the dated source-access notes below
 are retained; this integration is not a fresh full-text audit of 123 sources.
@@ -47,6 +49,10 @@ privately preserved outside this documentation candidate.
 References to those records below describe that prior investigation; primary
 URLs, source locations, access limits, and unresolved claims are retained here.
 This is not independent human validation.
+
+Subsequent update (2026-12-28): added entry S124 (Design by Contract;
+bibliographic record only, no full-text audit), bringing the ledger to 124
+source entries without altering the dated 2026-10-13 S01–S123 audit notes.
 
 **Established** labels an existing published concept, not universal agreement or empirical superiority. **ROO translation** labels an interpretation for Rust. **Proposed synthesis** labels this edition's relationship contract and workflow. Neither latter label is a claim of historical priority. No secondary pattern blog is used as authority for the conceptual foundations below.
 
@@ -716,6 +722,8 @@ Alisdair Wren, **2007**, *Relationships for object-oriented programming language
 
 Forrest J. Shull, **1998**, *Developing Techniques for Using Software Documents: A Series of Empirical Studies*. PhD dissertation, University of Maryland, advised by Victor R. Basili. [Completed dissertation archive](https://www.cs.umd.edu/projects/SoftEng/ESEG/papers/postscript/shull_diss.ps.gz). NASA/GSFC SEL was a study collaborator, not the degree-granting institution.
 **Access:** full PostScript archive retrieved and converted; selected chapter 2 pp. 69–86, chapter 3 pp. 149–155, and synthesis pp. 163–165. **Reported evidence:** PBR was compared with the usual NASA/SEL review process; team unions were constructed from individual defect lists. Results vary with document/context and study version. Thesis §2.1.1 also summarizes a separate earlier DBR comparison against ad hoc/checklist review; that is not the later PBR study. This is distinct from S63's direct checklist/scenario experiment (clarified 2026-10-13). **ROO relevance:** procedural reading perspectives and contextual method evaluation precede ROO. Neither universal checklist failure, maximal detection, an executable-test requirement for every counterexample, nor a ROO benefit follows.
+
+## Additional contract-terminology entries
 
 ### S124 — Design by Contract
 

@@ -1,6 +1,6 @@
 # ROO Concept Atlas
 
-**Concept atlas · English · 2026-10-11**
+**Concept atlas · English**
 
 ROO means **Relationship & Ownership Oriented design**: a language-independent method for making domain responsibilities, relationships, identity, authority, and lifecycle decisions explicit. Useful object-oriented concepts are inputs to that method. Rust is the executable laboratory used here to explore one implementation; Java and other languages can realize the same domain decisions through their own mechanisms.
 
@@ -12,7 +12,7 @@ explain the method's intent.
 
 For every stored relation, distinguish **domain identity** (which entity this is) from **memory ownership** (which value controls its lifetime). A database key does not own an object in memory; an `Arc` does not by itself establish domain identity. Rust's ownership checks constrain aliasing and lifetimes, while domain invariants and behavioral promises remain design responsibilities. The [Rust Book](https://doc.rust-lang.org/stable/book/ch04-01-what-is-ownership.html) and [Rust Reference](https://doc.rust-lang.org/reference/) describe language rules; this atlas adds a design reading of those rules.
 
-### Contract field map
+## Contract field map
 
 The atlas does not define a second contract. Its entries ask the questions of the eight canonical fields in [Chapter 1 §1.2](01-foundations.md#12-precise-working-vocabulary) and [Chapter 2 §2.1](02-relationship-design.md#21-the-eight-field-relationship-contract). Custody retains a resource, coordination protects a rule, identity recognizes an entity, and authorization permits a principal to act; record them separately even when one component fills several roles.
 
@@ -316,7 +316,7 @@ The entries follow **Classical intent → Relationship decision → Rust transla
 
 **Relationship decision.** Keep two questions apart. The hold is a domain fact about funds. The provider is its Custodian, an attempt or hold ID is its Identity, its expiry is business validity under Horizon, and a timeout or failed capture belongs to Failure. Caller Authorization asks whether a principal may request each operation, such as place a hold, capture, void, or refund, under current policy. A valid hold does not entitle any caller to capture it, and an authorized caller cannot create funds the provider has not reserved. Record the hold's lifecycle and the caller's permission as separate decisions, and check the caller's permission again at each operation that can move money, including a late void or refund.
 
-**Rust translation.** Use distinct types or states for the two concepts, for example `HoldId` or a held-payment state for the reservation, and a separate capability or policy check for the caller. A function that accepts `&mut Payment` proves an access condition, not an entitlement to refund ([Chapter 1 §1.4](01-foundations.md#14-encapsulation-protects-meaningful-transitions)). The [behavioral subtyping discussion](01-foundations.md#16-behavioral-subtyping-and-inheritance) covers the contract that a payment operation promising reservation of the requested amount cannot silently reserve less, with timeouts treated as uncertain outcomes.
+**Rust translation.** Use distinct types or states for the two concepts, for example `HoldId` or a held-payment state for the reservation, and a separate capability or policy check for the caller. A function that accepts `&mut Payment` proves an access condition, not an entitlement to refund ([Chapter 2 §2.1](02-relationship-design.md#21-the-eight-field-relationship-contract)). The [behavioral subtyping discussion](01-foundations.md#16-behavioral-subtyping-and-inheritance) covers the contract that a payment operation promising reservation of the requested amount cannot silently reserve less, with timeouts treated as uncertain outcomes.
 
 **Rust ownership mapping.** The application owns its record of the attempt and hold identifier; the provider owns the reservation itself. A cloned hold record is a snapshot and not a second reservation.
 
@@ -332,7 +332,7 @@ The entries follow **Classical intent → Relationship decision → Rust transla
 
 **Rust ownership mapping.** Name the Custodian at every hand-off in the workflow, and record who retains the identifiers needed for retry or reconciliation after each step.
 
-**Tradeoff.** A relationship is ready for implementation when all eight fields have concrete answers and important invariants have named enforcement mechanisms. It is ready for production only after its persistence, authorization, execution, and failure assumptions have been verified in the real environment. The local laboratory cannot establish those production properties.
+**Tradeoff.** Distinguish **per-relationship readiness** from **workflow-level readiness** ([Chapter 2 §2.9](02-relationship-design.md#exit-criteria)). One relationship is ready for implementation when all eight fields have concrete answers and important invariants have named enforcement mechanisms, and ready for production only after its persistence, authorization, execution, and failure assumptions have been verified in the real environment. **Workflow-level readiness** additionally requires checking related contracts together: cross-contract invariants have coordinators, handoffs preserve Custodian, Identity, Authorization, Horizon, and Failure, revocation and compensation chains terminate, and no `unknown` outcome is stranded. Per-relationship readiness does not imply workflow-level readiness, and the local laboratory cannot establish those production properties.
 
 ## 5. Worked hierarchy redesigns
 

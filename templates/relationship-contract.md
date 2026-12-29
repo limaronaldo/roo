@@ -62,9 +62,10 @@ relationship fields (see [compact notation](../docs/02-relationship-design.md#22
 link each through `Evidence:` and the decisions it supports.
 
 ```text
-Diagnostic correlation: how related events are traced across the boundary
-Queue/resource bounds: limit, owner, and behavior when the limit is reached
-Degraded service: what callers observe when a dependency is slow or down
+Operational addendum (optional; assessed, not a canonical field):
+  Correlation: how related events are traced across the boundary
+  Bounds: queue/resource limit, owner, and behavior when the limit is reached
+  Degraded: what callers observe when a dependency is slow or down
 ```
 
 Record a gap explicitly if a check is missing. A trace identifier does not
