@@ -8,6 +8,16 @@ compatibility policy in [RELEASING.md](RELEASING.md).
 
 ## [Unreleased]
 
+### Method documentation and templates
+
+- Expand Chapter 1, Chapter 2, the Concept Atlas, Claims and limits, and the
+  contract/design-review worksheets with worked authorization/suspension/failure
+  and illustrative callback-reentrancy scenarios, explicit pre-effect vs.
+  post-dispatch revocation regimes, an optional operational addendum block,
+  multi-contract composition and workflow-readiness guidance, shared-oracle
+  mitigation notes, and Design by Contract (`S124`) positioning; sync the
+  orders-and-payments adoption design review to the 16-question checklist.
+
 ### HTTP verification
 
 - Establish body-reader saturation with an incomplete POST overflow witness
@@ -19,12 +29,15 @@ compatibility policy in [RELEASING.md](RELEASING.md).
 
 ### Academic documentation
 
-- Integrate the selective 123-entry literature ledger, qualified Garcia/Lucena
-  comparison, proposed concern-diffusion measures, upstream assistance review,
-  and revised research agenda into development documentation. Distinguish
-  established antecedents, the proposed ROO contribution, and remaining
-  validation. This AI-assisted integration preserves the frozen MAAD pilot
-  and introduces no executed experiment or method-effectiveness result.
+- Integrate the selective 124-entry literature ledger (extended with
+  bibliographic entry `S124` for Meyer's Design by Contract alongside the
+  preserved `S01`–`S123` dated source-access notes from the `2026-10-13`
+  development integration), qualified Garcia/Lucena comparison, proposed
+  concern-diffusion measures, upstream assistance review, and revised research
+  agenda into development documentation. Distinguish established antecedents,
+  the proposed ROO contribution, and remaining validation. This AI-assisted
+  integration preserves the frozen MAAD pilot and introduces no executed
+  experiment or method-effectiveness result.
 
 Apply the sustained findings of the 2026-10-12 repository review, which had been
 written and locally qualified but never committed, against a branch 20 commits

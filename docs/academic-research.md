@@ -14,10 +14,10 @@ distinguish the proposed contribution from implementation evidence.
 ## What already existed
 
 The [selective literature ledger](../research/literature.md) contains
-**123 source entries**, including papers, books, theses, practitioner texts,
+**124 source entries**, including papers, books, theses, practitioner texts,
 product documentation, and one unresolved thesis lead. An entry can group
-several sources; 123 is neither a count of dissertations nor a claim that
-123 complete works were critically read. Access notes distinguish metadata,
+several sources; 124 is neither a count of dissertations nor a claim that
+124 complete works were critically read. Access notes distinguish metadata,
 abstracts, selected passages, and full-text retrieval.
 
 | Established antecedent | Consequence for ROO |
