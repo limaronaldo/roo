@@ -8,6 +8,16 @@ compatibility policy in [RELEASING.md](RELEASING.md).
 
 ## [Unreleased]
 
+### Method documentation and templates
+
+- Expand Chapter 1, Chapter 2, the Concept Atlas, Claims and limits, and the
+  contract/design-review worksheets with worked authorization/suspension/failure
+  and illustrative callback-reentrancy scenarios, explicit pre-effect vs.
+  post-dispatch revocation regimes, an optional operational addendum block,
+  multi-contract composition and workflow-readiness guidance, shared-oracle
+  mitigation notes, and Design by Contract (`S124`) positioning; sync the
+  orders-and-payments adoption design review to the 16-question checklist.
+
 ### HTTP verification
 
 - Establish body-reader saturation with an incomplete POST overflow witness
@@ -36,16 +46,6 @@ some were already fixed there, and some targeted content that never reached it.
 The full per-finding account, including the findings that correctly received no
 fix and the limits of what this establishes, is in
 [the port report](research/repo-review-2026-10-12-port-2026-10-13.md).
-
-### Method documentation and templates
-
-- Expand Chapter 1, Chapter 2, the Concept Atlas, Claims and limits, and the
-  contract/design-review worksheets with worked authorization/suspension/failure
-  and illustrative callback-reentrancy scenarios, explicit pre-effect vs.
-  post-dispatch revocation regimes, an optional operational addendum block,
-  multi-contract composition and workflow-readiness guidance, shared-oracle
-  mitigation notes, and Design by Contract (`S124`) positioning; sync the
-  orders-and-payments adoption design review to the 16-question checklist.
 
 ### Fixed
 
